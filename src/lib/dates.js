@@ -67,6 +67,7 @@ const nombreMes = (iso) => MESES[mes(iso)];
 function diaHora(dt) { if (!dt) return '—'; return `${diaMes(dt.slice(0, 10))} · ${dt.slice(11, 16)}`; }
 
 function edad(fechaNacimiento, hoy = today()) {
+  if (!fechaNacimiento) return null;
   const [y, m, d] = fechaNacimiento.split('-').map(Number);
   const [ty, tm, td] = hoy.split('-').map(Number);
   let e = ty - y;

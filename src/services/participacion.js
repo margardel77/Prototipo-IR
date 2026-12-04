@@ -176,7 +176,7 @@ const categoria = (clave) => CATEGORIAS.find((c) => c.clave === clave) || null;
 function puestos(filas, clave, hoy = dates.today()) {
   const cat = categoria(clave);
   const lista = filas.map((f) => ({ ...f, edad: dates.edad(f.fecha_nacimiento, hoy) }))
-    .filter((f) => !cat || (f.edad >= cat.min && f.edad <= cat.max));
+    .filter((f) => !cat || (f.edad !== null && f.edad >= cat.min && f.edad <= cat.max));
   let anterior = null; let puesto = 0;
   lista.forEach((f, i) => { if (f.puntos !== anterior) puesto = i + 1; anterior = f.puntos; f.puesto = puesto; });
   return lista;

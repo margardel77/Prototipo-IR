@@ -43,7 +43,7 @@ module.exports = {
   // Textos de pie de página tal y como aparecen en los mockups
   labels: {
     publicFooter: 'Prototipo · Datos de ejemplo',
-    areaFooterLeft: 'Prototipo · Datos ficticios',
+    areaFooterLeft: 'Prototipo del club',
     socioFooterCenter: 'Área de socios',
     gestionFooterCenter: 'Vista de gestión · Permisos de ejemplo',
     accesoFooterRight: 'Prototipo de acceso · No se envían datos',

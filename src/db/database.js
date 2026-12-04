@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS socios (
   fecha_nacimiento TEXT NOT NULL,
   direccion TEXT NOT NULL,
   telefono TEXT NOT NULL,
-  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  email TEXT UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
   fecha_alta TEXT,
   estado TEXT NOT NULL CHECK (estado IN ('ACTIVO','BAJA','PENDIENTE')),

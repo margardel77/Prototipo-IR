@@ -30,6 +30,7 @@ function registrar(canal, destinatario, asunto, cuerpo, estado) {
 
 // Devuelve true si el correo se ha entregado (o simulado) correctamente.
 function enviarEmail(destinatario, asunto, cuerpo) {
+  if (!destinatario) return false;
   const t = getTransporter();
   if (!t) { registrar('EMAIL', destinatario, asunto, cuerpo, 'SIMULADO'); return true; }
   const id = registrar('EMAIL', destinatario, asunto, cuerpo, 'PENDIENTE');

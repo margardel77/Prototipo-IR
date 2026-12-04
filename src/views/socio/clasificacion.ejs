@@ -11,7 +11,7 @@
   const tabla = (filas, vacio) => `
     <div class="table-wrap"><table class="table clasif-tabla">
       <thead><tr><th class="c1">Puesto</th><th class="c2">Socio</th><th class="c3">Edad</th><th>Puntos</th></tr></thead>
-      <tbody>${filas.length ? filas.map((f) => `<tr${usuario && f.socio_id === usuario.id ? ' class="is-me"' : ''}><td>${f.puesto}</td><td>${(f.nombre + ' ' + f.apellidos).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</td><td>${f.edad} años</td><td>${f.puntos}</td></tr>`).join('') : `<tr><td colspan="4" class="muted">${vacio}</td></tr>`}</tbody>
+      <tbody>${filas.length ? filas.map((f) => `<tr${usuario && f.socio_id === usuario.id ? ' class="is-me"' : ''}><td>${f.puesto}</td><td>${(f.nombre + ' ' + f.apellidos).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</td><td>${f.edad === null ? '—' : f.edad + ' años'}</td><td>${f.puntos}</td></tr>`).join('') : `<tr><td colspan="4" class="muted">${vacio}</td></tr>`}</tbody>
     </table></div>`;
 %>
 <div class="container page clasif-page">

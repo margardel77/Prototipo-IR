@@ -22,9 +22,9 @@
           <tr>
             <td><%= s.numero ?? '—' %></td>
             <td><a class="cell-link" href="/gestion/socios/<%= s.id %>"><%= s.nombre %> <%= s.apellidos %></a></td>
-            <td><%= dates.edad(s.fecha_nacimiento) %> años</td>
+            <td><%= s.fecha_nacimiento ? dates.edad(s.fecha_nacimiento) + ' años' : '—' %></td>
             <td><%= s.telefono %></td>
-            <td><%= s.email %></td>
+            <td><%= s.email || '—' %></td>
             <td><span class="estado-socio<%= s.estado === 'ACTIVO' ? '' : s.estado === 'BAJA' ? ' is-baja' : ' is-solicitud' %>"><%= s.estado === 'PENDIENTE' ? 'Solicitud' : fmt.ETIQ.estadoSocio[s.estado] %></span></td>
             <td><a class="cell-link ver-ficha" href="/gestion/socios/<%= s.id %>">Ver ficha&nbsp; →</a></td>
           </tr>
