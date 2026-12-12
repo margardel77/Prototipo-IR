@@ -85,11 +85,15 @@ function crearSolicitud(d, pagoSimulado) {
   return Number(r.lastInsertRowid);
 }
 
-// Alta directa por la directiva (mockup «Nuevo socio»): queda activo con el siguiente número libre
-// y con la cuota del año pendiente, que se abona en efectivo o con tarjeta desde «Mi cuota».
+// Alta inicial por la directiva: requiere el primer pago y registra su comprobante.
 function crearDirecto(d, actorId, hoy = dates.today()) {
   const { errores, fechaNacimiento } = validarDatos(d, { conPassword: true });
   if (!errores.email && porEmail(d.email)) errores.email = 'Ya existe una cuenta con ese correo electrónico.';
+  const fechaPago = dates.parseFecha(d.fecha_pago);
+  const formaPago = String(d.forma_pago || '');
+  if (!(d.pago_confirmado === '1' || d.pago_confirmado === true)) errores.pago_confirmado = 'Confirma que se ha recibido el primer pago.';
+  if (!fechaPago || fechaPago > hoy) errores.fecha_pago = 'Indica la fecha del pago recibido, igual o anterior a hoy.';
+  if (!['BANCO', 'EFECTIVO'].includes(formaPago)) errores.forma_pago = 'Selecciona banco o efectivo.';
   if (Object.keys(errores).length) throw Object.assign(new ReglaError('Revisa los datos del formulario.'), { errores });
   const hash = bcrypt.hashSync(d.password, 10);
   return db.tx(() => {
@@ -102,10 +106,12 @@ function crearDirecto(d, actorId, hoy = dates.today()) {
     const numero = siguienteNumero();
     db.run('INSERT INTO asignaciones_numero (socio_id, numero, fecha_asignacion) VALUES (?,?,?)', id, numero, hoy);
     const anio = dates.anio(hoy);
-    db.run("INSERT INTO cuotas (socio_id, anio, importe, estado, registrado_por) VALUES (?,?,?,'PENDIENTE',?)", id, anio, cuotas.importeAnio(anio), actorId || null);
+    const cuota = db.run("INSERT INTO cuotas (socio_id, anio, importe, estado, fecha_pago, forma_pago, registrado_por) VALUES (?,?,?,'PAGADA',?,?,?)",
+      id, anio, cuotas.importeAnio(anio), fechaPago, formaPago, actorId || null);
+    cuotas.emitirComprobante(Number(cuota.lastInsertRowid), hoy);
     com.enviarEmail(d.email.trim(), 'Bienvenido al Club Ciclista de Brenes',
       `Hola, ${d.nombre.trim()}:\n\nLa directiva te ha dado de alta en el club con el número de socio ${numero}. Ya puedes iniciar sesión en el área de socios con este correo.\n` +
-      `Tu cuota de ${anio} está pendiente: puedes abonarla en efectivo en la sede o con tarjeta desde «Mi cuota».`);
+      `Tu primera cuota de ${anio} queda pagada. Puedes consultar su comprobante desde «Mi cuota».`);
     return { id, numero };
   });
 }
@@ -115,17 +121,17 @@ function aprobarSolicitud(socioId, actorId, hoy = dates.today()) {
   return db.tx(() => {
     const s = obtener(socioId);
     if (!s || s.estado !== 'PENDIENTE') throw new ReglaError('Esta solicitud ya no está pendiente.');
+    if (!String(s.solicitud_pago || '').trim()) throw new ReglaError('No se puede completar el alta sin registrar el primer pago.');
     const numero = siguienteNumero();
     db.run('INSERT INTO asignaciones_numero (socio_id, numero, fecha_asignacion) VALUES (?,?,?)', socioId, numero, hoy);
     db.run("UPDATE socios SET estado='ACTIVO', fecha_alta=? WHERE id=?", hoy, socioId);
     const anio = dates.anio(hoy);
     const importe = cuotas.importeAnio(anio);
-    const pagada = Boolean(s.solicitud_pago);
     const r = db.run(
       'INSERT INTO cuotas (socio_id, anio, importe, estado, fecha_pago, forma_pago, registrado_por) VALUES (?,?,?,?,?,?,?)',
-      socioId, anio, importe, pagada ? 'PAGADA' : 'PENDIENTE', pagada ? s.solicitud_fecha : null, pagada ? 'TARJETA' : null, actorId || null,
+      socioId, anio, importe, 'PAGADA', s.solicitud_fecha, 'TARJETA', actorId || null,
     );
-    if (pagada) cuotas.emitirComprobante(Number(r.lastInsertRowid), hoy);
+    cuotas.emitirComprobante(Number(r.lastInsertRowid), hoy);
     com.enviarEmail(s.email, 'Bienvenido al Club Ciclista de Brenes',
       `Hola, ${s.nombre}:\n\nLa directiva ha revisado tu solicitud. Ya eres socio del club con el número ${numero}. Ya puedes iniciar sesión en el área de socios.`);
     return numero;

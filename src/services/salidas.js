@@ -33,8 +33,11 @@ function crearRuta(d) {
 // ----- Salidas -----
 const SELECT_SALIDA = `
   SELECT sa.*, r.nombre AS ruta_nombre, r.recorrido, r.kilometros, r.puntos_intermedios, r.vuelta_a, r.vuelta_b,
+         cs.participantes AS participantes_confirmados, cs.confirmada_en AS consulta_confirmada_en,
+         cs.confirmada_por AS consulta_confirmada_por,
          (SELECT COUNT(*) FROM inscripciones i WHERE i.salida_id = sa.id) AS num_inscritos
-  FROM salidas sa JOIN rutas r ON r.id = sa.ruta_id`;
+  FROM salidas sa JOIN rutas r ON r.id = sa.ruta_id
+  LEFT JOIN confirmaciones_salida cs ON cs.salida_id = sa.id`;
 
 // RQF-010 · La salida pasa a realizada al llegar su fecha y hora de comienzo.
 function estadoEfectivo(s, ahora = dates.now()) {
@@ -170,6 +173,29 @@ function plazoConsulta(s, hoy) {
   return { abierto: hoy >= apertura && hoy < cierre, apertura, cierre };
 }
 
+// CU-018: la inscripción se bloquea por fecha; la directiva confirma los participantes.
+function confirmarParticipantes(salidaId, actorId, hoy = dates.today()) {
+  return db.tx(() => {
+    const s = obtener(salidaId);
+    if (!s || s.tipo !== 'ESPECIAL') throw new ReglaError('La confirmación de participantes corresponde a una salida especial.');
+    if (s.estado === 'CANCELADA') throw new ReglaError('No se pueden confirmar participantes de una salida cancelada.');
+    const plazo = plazoConsulta(s, hoy);
+    if (hoy < plazo.cierre) throw new ReglaError(`Podrás confirmar los participantes desde el ${dates.corta(plazo.cierre)}.`);
+    if (s.consulta_confirmada_en) return { participantes: s.participantes_confirmados, nueva: false };
+    const lista = db.all(
+      'SELECT s.nombre, s.email FROM inscripciones i JOIN socios s ON s.id=i.socio_id WHERE i.salida_id=? ORDER BY i.id', salidaId,
+    );
+    if (!lista.length) throw new ReglaError('No hay socios apuntados. Puedes cancelar la salida.');
+    db.run('INSERT INTO confirmaciones_salida (salida_id,participantes,confirmada_por,confirmada_en) VALUES (?,?,?,?)',
+      salidaId, lista.length, actorId, `${hoy} ${dates.nowTime()}`);
+    for (const socio of lista) {
+      com.enviarEmail(socio.email, `Participación confirmada: ${s.ruta_nombre} · ${dates.corta(s.fecha)}`,
+        `Hola, ${socio.nombre}:\n\nLa directiva ha confirmado tu participación en la salida especial ${s.ruta_nombre}, el ${dates.corta(s.fecha)} a las ${s.hora}.\nParticipantes confirmados: ${lista.length}.`);
+    }
+    return { participantes: lista.length, nueva: true };
+  });
+}
+
 // CU-005 · Apuntarse a una salida
 function inscribir(salidaId, socioId, { origen = 'APP', hoy = dates.today() } = {}) {
   const s = obtener(salidaId);
@@ -207,5 +233,5 @@ function desapuntar(salidaId, socioId, { hoy = dates.today() } = {}) {
 
 module.exports = {
   rutas, ruta, crearRuta, obtener, calendario, listarGestion, realizadas, pruebasSociales, estadoEfectivo,
-  publicar, modificar, cancelar, estaInscrito, inscritos, inscribir, desapuntar, motivoNoDesapuntarse, plazoConsulta,
+  publicar, modificar, cancelar, estaInscrito, inscritos, inscribir, desapuntar, motivoNoDesapuntarse, plazoConsulta, confirmarParticipantes,
 };

@@ -79,6 +79,9 @@
               <td><%= fmt.ETIQ.tipoSalida[s.tipo] %></td>
               <td><%= s.num_inscritos %></td>
               <td style="text-align:right; white-space:nowrap">
+                <% if (s.tipo === 'ESPECIAL') { %>
+                  <a class="btn btn-plain btn-sm" href="/gestion/salidas/<%= s.id %>/participantes">Participantes</a>
+                <% } %>
                 <a class="btn btn-plain btn-sm" href="/gestion/salidas?editar=<%= s.id %>">Modificar</a>
                 <form method="post" action="/gestion/salidas/<%= s.id %>/cancelar" style="display:inline" data-confirm="¿Cancelar la salida «<%= s.ruta_nombre %>» del <%= dates.corta(s.fecha) %>? Se avisará a los socios.">
                   <button class="btn btn-plain btn-sm text-danger" type="submit">Cancelar</button>

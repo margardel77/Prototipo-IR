@@ -15,7 +15,7 @@
         <div class="dcl-f"><div class="field-label">Validación</div><div class="dcl-v">Se revisará tras enviar la declaración</div></div>
         <p class="dcl-txt">
           <% if (decl.estado === 'NO_INSCRITO') { %>Apúntate a esta salida para declarar tu asistencia.
-          <% } else if (decl.estado === 'ANTES') { %>Podrás declarar tu asistencia desde el <%= dia %> de la salida.
+          <% } else if (decl.estado === 'ANTES') { %>Podrás declarar tu asistencia desde el <%= dia %> a las <%= salida.hora %>.
           <% } else if (puede) { %>Solo puedes enviar una declaración por salida.
           <% } else { %>No se puede declarar la asistencia a esta salida.<% } %>
         </p>
@@ -24,7 +24,7 @@
         <% } else if (decl.estado === 'NO_INSCRITO') { %>
           <a class="btn btn-secondary dcl-btn" href="/salidas/<%= salida.id %>">Inscríbete primero</a>
         <% } else { %>
-          <span class="btn btn-secondary dcl-btn is-disabled">Disponible el <%= dia %></span>
+          <span class="btn btn-secondary dcl-btn is-disabled">Disponible el <%= dia %> a las <%= salida.hora %></span>
         <% } %>
       </section>
       <div class="stack">

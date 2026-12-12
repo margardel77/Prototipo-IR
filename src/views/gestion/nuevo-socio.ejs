@@ -30,8 +30,26 @@
         <%- campo('password2', 'Confirmar contraseña', 'Repite la contraseña', 'type="password" autocomplete="new-password" required') %>
       </div>
       <p class="ns-ayuda">Usa al menos 8 caracteres para la contraseña.</p>
+      <h2 class="card-title">Primera cuota · <%= fmt.euros(importeCuota) %></h2>
+      <p class="ns-ayuda">Registra el pago recibido para completar el alta.</p>
+      <div class="ns-grid">
+        <%- campo('fecha_pago', 'Fecha del pago', 'DD/MM/AAAA', 'inputmode="numeric" autocomplete="off" data-mask-date required') %>
+        <div class="ns-campo">
+          <label class="ns-label" for="forma_pago">Forma de pago *</label>
+          <select class="<%= cls('forma_pago') %>" id="forma_pago" name="forma_pago" required>
+            <option value="">Selecciona una forma de pago</option>
+            <option value="BANCO" <%= valores.forma_pago === 'BANCO' ? 'selected' : '' %>>Banco</option>
+            <option value="EFECTIVO" <%= valores.forma_pago === 'EFECTIVO' ? 'selected' : '' %>>Efectivo</option>
+          </select>
+          <%- err('forma_pago') %>
+        </div>
+        <div class="ns-full">
+          <label><input type="checkbox" name="pago_confirmado" value="1" <%= valores.pago_confirmado === '1' ? 'checked' : '' %> required> Confirmo que se ha recibido la primera cuota.</label>
+          <%- err('pago_confirmado') %>
+        </div>
+      </div>
       <div class="ns-botones">
-        <button class="btn btn-primary ns-crear" type="submit">Crear socio</button>
+        <button class="btn btn-primary ns-crear" type="submit">Registrar alta y pago</button>
         <a class="btn btn-secondary ns-cancelar" href="/gestion/socios">Cancelar</a>
       </div>
     </form>

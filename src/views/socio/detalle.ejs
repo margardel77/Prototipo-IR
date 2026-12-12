@@ -83,16 +83,16 @@
           <p class="det-txt">Consulta el estado de la validación y los puntos asignados.</p>
           <a class="btn btn-secondary btn-block det-btn2" href="/salidas/<%= salida.id %>/participacion">Ver mi participación</a>
         <% } else if (decl.estado === 'DISPONIBLE') { %>
-          <h3 class="det-h3">Después de la salida</h3>
+          <h3 class="det-h3">Declaración de asistencia</h3>
           <p class="det-txt">Declara tu asistencia y aporta una evidencia.<br>La directiva revisará tu participación.</p>
           <a class="btn btn-primary btn-block det-btn2" href="/salidas/<%= salida.id %>/declarar">Declarar asistencia</a>
         <% } else if (decl.estado === 'CANCELADA') { %>
           <h3 class="det-h3">Salida cancelada</h3>
           <p class="det-txt">Esta salida no se realizará. Consulta el calendario para elegir otra.</p>
         <% } else { %>
-          <h3 class="det-h3">Desde el <%= dia %> de la salida</h3>
-          <p class="det-txt">Puedes declararla ese <%= dia %> o después.<br>Una sola declaración por socio y ruta.</p>
-          <span class="btn btn-secondary btn-block is-disabled det-btn2"><%= decl.estado === 'NO_INSCRITO' ? 'Inscríbete primero' : `Disponible el ${dia}` %></span>
+          <h3 class="det-h3">Desde el <%= dia %> a las <%= salida.hora %></h3>
+          <p class="det-txt">Puedes declararla desde la fecha y hora de inicio.<br>Una sola declaración por socio y ruta.</p>
+          <span class="btn btn-secondary btn-block is-disabled det-btn2"><%= decl.estado === 'NO_INSCRITO' ? 'Inscríbete primero' : `Disponible el ${dia} a las ${salida.hora}` %></span>
         <% } %>
       </section>
       <%- include('../partials/fecha-prueba', { extraClass: 'det-prueba' }) %>

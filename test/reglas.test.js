@@ -94,11 +94,31 @@ test('una sola declaración por socio y salida (REGN-010)', () => {
   assert.equal(participacion.deSocio(s15.id, c.id).estado_validacion, 'PENDIENTE');
 });
 
-test('no se puede declarar antes del día de la salida', () => {
+test('la declaración se habilita desde la fecha y hora exactas de inicio', () => {
   const s29 = salidas.calendario({ hoy: '2026-11-20' }).find((s) => s.fecha === '2026-11-29');
+  db.run("UPDATE salidas SET hora='09:00' WHERE id=?", s29.id);
+  s29.hora = '09:00';
   const b = socios.porEmail('sociob@example.com');
   salidas.inscribir(s29.id, b.id, { hoy: '2026-11-20' });
-  assert.throws(() => participacion.declarar(s29.id, b.id, { hoy: '2026-11-20' }), /desde el día de la salida/);
+  assert.throws(() => participacion.declarar(s29.id, b.id, { hoy: '2026-11-28', hora: '23:59' }), /a las 09:00/);
+  assert.equal(participacion.estadoDeclaracion(s29, b.id, '2026-11-29', '08:59').estado, 'ANTES');
+  assert.throws(() => participacion.declarar(s29.id, b.id, { hoy: '2026-11-29', hora: '08:59' }), /a las 09:00/);
+  assert.ok(!participacion.deSocio(s29.id, b.id));
+  assert.equal(participacion.estadoDeclaracion(s29, b.id, '2026-11-29', '09:00').estado, 'DISPONIBLE');
+  participacion.declarar(s29.id, b.id, { hoy: '2026-11-29', hora: '09:00' });
+  const p = participacion.deSocio(s29.id, b.id);
+  assert.equal(p.fecha_declaracion, '2026-11-29 09:00');
+  assert.equal(p.estado_validacion, 'PENDIENTE');
+  assert.equal(p.puntos_asignados, null);
+  assert.throws(() => participacion.declarar(s29.id, b.id, { hoy: '2026-11-29', hora: '10:00' }), /No puedes enviarla otra vez/);
+});
+
+test('la disponibilidad considera días posteriores y mantiene bloqueadas las salidas canceladas', () => {
+  const s29 = salidas.calendario({ hoy: '2026-11-20' }).find((s) => s.fecha === '2026-11-29');
+  const c = socios.porEmail('socioc@example.com');
+  db.run("INSERT OR IGNORE INTO inscripciones (salida_id,socio_id,origen,fecha) VALUES (?,?,'APP',?)", s29.id, c.id, '2026-11-20');
+  assert.equal(participacion.estadoDeclaracion(s29, c.id, '2026-11-30', '00:00').estado, 'DISPONIBLE');
+  assert.equal(participacion.estadoDeclaracion({ ...s29, estado: 'CANCELADA' }, c.id, '2026-11-30', '00:00').estado, 'CANCELADA');
 });
 
 test('números de socio únicos y reingreso con número nuevo (REGN-003, REGN-004)', () => {
@@ -146,4 +166,90 @@ test('guardar el resultado de una prueba social asigna puntos y actualiza la cla
   const a = socios.porEmail('socioa@example.com');
   const fila = participacion.clasificacion(dates.periodoPorClave('2026-2')).find((f) => f.socio_id === a.id);
   assert.equal(fila.puntos, 24 + 105);
+});
+
+const datosAlta = (email) => ({
+  nombre: 'Nuevo', apellidos: 'Socio de prueba', fecha_nacimiento: '01/01/1990',
+  direccion: 'Calle de prueba, Brenes', telefono: '600111222', email,
+  password: 'socio1234', password2: 'socio1234',
+});
+
+test('el alta directa sin pago no crea socio, cuota ni número', () => {
+  const numero = socios.siguienteNumero();
+  const datos = datosAlta('alta-sin-pago@example.com');
+  assert.throws(() => socios.crearDirecto(datos, 1, '2026-12-12'),
+    (e) => e instanceof ReglaError && Boolean(e.errores.pago_confirmado));
+  assert.ok(!socios.porEmail(datos.email));
+  assert.equal(socios.siguienteNumero(), numero);
+  assert.throws(() => socios.crearDirecto({ ...datos, pago_confirmado: '1', fecha_pago: '13/12/2026', forma_pago: 'BANCO' }, 1, '2026-12-12'),
+    (e) => e instanceof ReglaError && Boolean(e.errores.fecha_pago));
+  assert.throws(() => socios.crearDirecto({ ...datos, pago_confirmado: '1', fecha_pago: '12/12/2026', forma_pago: 'OTRA' }, 1, '2026-12-12'),
+    (e) => e instanceof ReglaError && Boolean(e.errores.forma_pago));
+  assert.ok(!socios.porEmail(datos.email));
+  assert.equal(socios.siguienteNumero(), numero);
+});
+
+test('el alta inicial registra banco o efectivo, número y comprobante también fuera del plazo de renovación', () => {
+  for (const forma of ['BANCO', 'EFECTIVO']) {
+    const datos = { ...datosAlta(`alta-${forma.toLowerCase()}@example.com`), pago_confirmado: '1', fecha_pago: '12/12/2026', forma_pago: forma };
+    const { id, numero } = socios.crearDirecto(datos, 1, '2026-12-12');
+    assert.equal(socios.obtener(id).estado, 'ACTIVO');
+    assert.equal(socios.obtener(id).numero, numero);
+    const cuota = cuotas.deSocioAnio(id, 2026);
+    assert.equal(cuota.estado, 'PAGADA');
+    assert.equal(cuota.fecha_pago, '2026-12-12');
+    assert.equal(cuota.forma_pago, forma);
+    assert.ok(cuota.comprobante_id);
+  }
+});
+
+test('una solicitud sin primer pago no se activa al aprobarla', () => {
+  const id = socios.crearSolicitud(datosAlta('solicitud-sin-pago@example.com'), null);
+  const numero = socios.siguienteNumero();
+  assert.throws(() => socios.aprobarSolicitud(id, 1, '2026-12-12'), /primer pago/);
+  assert.equal(socios.obtener(id).estado, 'PENDIENTE');
+  assert.equal(socios.obtener(id).numero, null);
+  assert.equal(socios.historialAltas(id).length, 0);
+  assert.equal(cuotas.deSocio(id).length, 0);
+  assert.equal(socios.siguienteNumero(), numero);
+});
+
+test('un socio existente sigue activo con la renovación pendiente', () => {
+  const s = socios.porEmail('alta-banco@example.com');
+  cuotas.generarCuotasAnio(2027);
+  assert.equal(cuotas.deSocioAnio(s.id, 2027).estado, 'PENDIENTE');
+  assert.equal(socios.obtener(s.id).estado, 'ACTIVO');
+});
+
+test('salida especial: cierre por fecha y confirmación de la directiva con avisos sin duplicados', () => {
+  const ruta = salidas.rutas().find((r) => r.nombre === 'Caminos y olivares');
+  const id = salidas.publicar({ fecha: '20/12/2026', hora: '09:00', tipo: 'ESPECIAL', ruta_id: ruta.id }, 1, '2026-12-01');
+  for (const email of ['socioa@example.com', 'sociob@example.com']) {
+    salidas.inscribir(id, socios.porEmail(email).id, { hoy: '2026-12-06' });
+  }
+  assert.throws(() => salidas.confirmarParticipantes(id, 1, '2026-12-12'), /desde el 13 dic 2026/);
+  assert.equal(salidas.obtener(id).consulta_confirmada_en, null);
+  assert.throws(() => salidas.inscribir(id, socios.porEmail('socioc@example.com').id, { hoy: '2026-12-13' }), /plazo/);
+  const cantidadAvisos = () => db.get("SELECT COUNT(*) n FROM comunicaciones WHERE asunto LIKE 'Participación confirmada:%'").n;
+  const antes = cantidadAvisos();
+  assert.deepEqual(salidas.confirmarParticipantes(id, 1, '2026-12-13'), { participantes: 2, nueva: true });
+  const s = salidas.obtener(id);
+  assert.equal(s.participantes_confirmados, 2);
+  assert.equal(s.consulta_confirmada_por, 1);
+  assert.match(s.consulta_confirmada_en, /^2026-12-13 /);
+  assert.equal(cantidadAvisos(), antes + 2);
+  assert.deepEqual(salidas.confirmarParticipantes(id, 1, '2026-12-13'), { participantes: 2, nueva: false });
+  assert.equal(cantidadAvisos(), antes + 2);
+});
+
+test('confirmar participantes solo admite especiales con inscritos y no canceladas', () => {
+  const ruta = salidas.rutas().find((r) => r.nombre === 'Caminos y olivares');
+  const semanal = salidas.publicar({ fecha: '20/12/2026', hora: '09:00', tipo: 'SEMANAL', ruta_id: ruta.id }, 1, '2026-12-01');
+  assert.equal(salidas.plazoConsulta(salidas.obtener(semanal), '2026-12-19').abierto, true);
+  assert.throws(() => salidas.confirmarParticipantes(semanal, 1, '2026-12-13'), /salida especial/);
+  const especial = salidas.publicar({ fecha: '21/12/2026', hora: '09:00', tipo: 'ESPECIAL', ruta_id: ruta.id }, 1, '2026-12-01');
+  assert.throws(() => salidas.confirmarParticipantes(especial, 1, '2026-12-14'), /No hay socios apuntados/);
+  db.run("UPDATE salidas SET estado='CANCELADA' WHERE id=?", especial);
+  assert.throws(() => salidas.confirmarParticipantes(especial, 1, '2026-12-14'), /cancelada/);
+  assert.equal(db.get('SELECT COUNT(*) n FROM confirmaciones_salida WHERE salida_id IN (?,?)', semanal, especial).n, 0);
 });

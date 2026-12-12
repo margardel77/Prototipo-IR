@@ -105,6 +105,14 @@ CREATE TABLE IF NOT EXISTS inscripciones (
   UNIQUE (salida_id, socio_id)
 );
 
+-- Confirmación de participantes de una salida especial (CU-018).
+CREATE TABLE IF NOT EXISTS confirmaciones_salida (
+  salida_id INTEGER PRIMARY KEY REFERENCES salidas(id) ON DELETE CASCADE,
+  participantes INTEGER NOT NULL CHECK (participantes > 0),
+  confirmada_por INTEGER NOT NULL REFERENCES socios(id),
+  confirmada_en TEXT NOT NULL
+);
+
 -- Participación (declaración + validación). REGN-010: una por socio y salida.
 CREATE TABLE IF NOT EXISTS participaciones (
   id INTEGER PRIMARY KEY,

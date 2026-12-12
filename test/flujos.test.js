@@ -8,6 +8,7 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'ccb-flujos-'));
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const db = require('../src/db/database');
+const dates = require('../src/lib/dates');
 
 db.open();
 require('../src/db/seed').seed();
@@ -39,7 +40,9 @@ function cliente() {
   };
 }
 
-test('el área pública muestra las salidas y pide sesión para inscribirse', async () => {
+test('el área pública muestra las salidas y pide sesión para inscribirse', async (t) => {
+  t.mock.method(dates, 'today', () => '2026-11-20');
+  t.mock.method(dates, 'now', () => '2026-11-20 12:00');
   const c = cliente();
   const r = await c.req('/');
   assert.equal(r.status, 200);
@@ -143,7 +146,9 @@ test('una salida pasada impide apuntarse y cancelar con la fecha de prueba', asy
   assert.match((await nuevo.req(detalle)).text, /Esta salida ya ha tenido lugar/);
 });
 
-test('socio: apuntarse, declarar con foto y la directiva valida (puntos y clasificación)', async () => {
+test('socio: apuntarse, declarar con foto y la directiva valida (puntos y clasificación)', async (t) => {
+  let hora = '08:59';
+  t.mock.method(dates, 'nowTime', () => hora);
   const ej = cliente();
   await ej.login('socio@example.com');
   const s15 = db.get("SELECT id FROM salidas WHERE fecha='2026-11-15'").id;
@@ -155,6 +160,14 @@ test('socio: apuntarse, declarar con foto y la directiva valida (puntos y clasif
   await ej.req(`/salidas/${s15}/fecha-prueba`, { method: 'POST', form: { modo: 'antes', volver: `/salidas/${s15}` } });
   assert.match((await ej.req(`/salidas/${s15}`)).text, /Disponible el domingo/);
   await ej.req(`/salidas/${s15}/fecha-prueba`, { method: 'POST', form: { modo: 'domingo', volver: `/salidas/${s15}` } });
+  const antes = await ej.req(`/salidas/${s15}/declarar`);
+  assert.match(antes.text, /Disponible el domingo a las 09:00/);
+  assert.doesNotMatch(antes.text, /type="submit">Enviar declaración/);
+  const prematura = await ej.req(`/salidas/${s15}/declarar`, { method: 'POST', form: {} });
+  assert.equal(prematura.location, `/salidas/${s15}/declarar`);
+  const socio = db.get("SELECT id FROM socios WHERE email='socio@example.com'");
+  assert.ok(!db.get('SELECT id FROM participaciones WHERE salida_id=? AND socio_id=?', s15, socio.id));
+  hora = '09:00';
   assert.match((await ej.req(`/salidas/${s15}`)).text, /Declarar asistencia/);
 
   const fd = new FormData();
@@ -241,4 +254,77 @@ test('equipación: confirmar pedido con descuento', async () => {
   assert.match(p.text, /Maillot · Talla L · 1 unidad/);
   assert.match(p.text, /50,00 €/);
   assert.match(p.text, /10,00 €/);
+});
+
+test('alta directa: exige el primer pago y activa al socio con cuota pagada y comprobante', async () => {
+  const g = cliente();
+  await g.login('socio@example.com');
+  await g.gestion('socio@example.com');
+  const formulario = await g.req('/gestion/socios/nuevo');
+  assert.equal(formulario.status, 200);
+  assert.match(formulario.text, /name="pago_confirmado"/);
+  assert.match(formulario.text, /option value="BANCO"/);
+  const datos = {
+    nombre: 'Alta', apellidos: 'Presencial de prueba', fecha_nacimiento: '01/01/1990',
+    direccion: 'Calle de prueba, Brenes', telefono: '600111222', email: 'alta-directa@example.com',
+    password: 'socio1234', password2: 'socio1234',
+  };
+  const sinPago = await g.req('/gestion/socios/nuevo', { method: 'POST', form: datos });
+  assert.equal(sinPago.status, 400);
+  assert.match(sinPago.text, /Confirma que se ha recibido el primer pago/);
+  assert.ok(!db.get('SELECT id FROM socios WHERE email=?', datos.email));
+  const creada = await g.req('/gestion/socios/nuevo', { method: 'POST', form: {
+    ...datos, pago_confirmado: '1', fecha_pago: dates.isoToDmy(dates.today()), forma_pago: 'BANCO',
+  } });
+  assert.equal(creada.status, 302);
+  assert.match(creada.location, /^\/gestion\/socios\/\d+$/);
+  const s = db.get('SELECT id,estado FROM socios WHERE email=?', datos.email);
+  assert.equal(s.estado, 'ACTIVO');
+  assert.ok(db.get('SELECT numero FROM asignaciones_numero WHERE socio_id=? AND fecha_fin IS NULL', s.id));
+  const cuota = db.get('SELECT id,estado,forma_pago FROM cuotas WHERE socio_id=? AND anio=?', s.id, dates.anio(dates.today()));
+  assert.equal(cuota.estado, 'PAGADA');
+  assert.equal(cuota.forma_pago, 'BANCO');
+  assert.ok(db.get('SELECT id FROM comprobantes WHERE cuota_id=?', cuota.id));
+  assert.match((await g.req(creada.location)).text, /primera cuota queda pagada/);
+});
+
+test('la directiva revisa y confirma participantes de una especial después del cierre automático', async (t) => {
+  let fecha = '2026-12-06';
+  t.mock.method(dates, 'today', () => fecha);
+  t.mock.method(dates, 'now', () => `${fecha} 12:00`);
+  t.mock.method(dates, 'nowTime', () => '12:00');
+  const salidas = require('../src/services/salidas');
+  const ruta = salidas.rutas().find((r) => r.nombre === 'Caminos y olivares');
+  const id = salidas.publicar({ fecha: '20/12/2026', hora: '09:00', tipo: 'ESPECIAL', ruta_id: ruta.id }, 1, '2026-12-01');
+  for (const email of ['socioa@example.com', 'sociob@example.com']) {
+    salidas.inscribir(id, db.get('SELECT id FROM socios WHERE email=?', email).id);
+  }
+  const g = cliente();
+  await g.login('socio@example.com');
+  await g.gestion('socio@example.com');
+  const url = `/gestion/salidas/${id}/participantes`;
+  fecha = '2026-12-12';
+  const antes = await g.req(url);
+  assert.equal(antes.status, 200);
+  assert.match(antes.text, /Socio de ejemplo A/);
+  assert.match(antes.text, /desde el 13 dic 2026/);
+  assert.doesNotMatch(antes.text, />Confirmar participantes y avisar</);
+  await g.req(url, { method: 'POST', form: {} });
+  assert.ok(!db.get('SELECT * FROM confirmaciones_salida WHERE salida_id=?', id));
+  fecha = '2026-12-13';
+  assert.match((await g.req('/gestion/salidas')).text, new RegExp(`href="${url}"`));
+  assert.match((await g.req(url)).text, />Confirmar participantes y avisar</);
+  const cantidadAvisos = () => db.get("SELECT COUNT(*) n FROM comunicaciones WHERE asunto LIKE 'Participación confirmada:%'").n;
+  const previos = cantidadAvisos();
+  assert.equal((await g.req(url, { method: 'POST', form: {} })).location, url);
+  const confirmada = db.get('SELECT * FROM confirmaciones_salida WHERE salida_id=?', id);
+  assert.equal(confirmada.participantes, 2);
+  assert.equal(confirmada.confirmada_en, '2026-12-13 12:00');
+  assert.match((await g.req(url)).text, /Participantes confirmados: 2/);
+  assert.equal(cantidadAvisos(), previos + 2);
+  await g.req(url, { method: 'POST', form: {} });
+  assert.equal(cantidadAvisos(), previos + 2);
+  const sinPermiso = cliente();
+  await sinPermiso.login('socioa@example.com');
+  assert.match((await sinPermiso.req(url, { method: 'POST', form: {} })).location, /^\/gestion\/acceso/);
 });

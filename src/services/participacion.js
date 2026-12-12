@@ -10,11 +10,11 @@ function deSocio(salidaId, socioId) {
   return db.get('SELECT * FROM participaciones WHERE salida_id=? AND socio_id=?', salidaId, socioId);
 }
 
-// Estado de la declaración de un socio para una salida, según la fecha (real o simulada).
-function estadoDeclaracion(salida, socioId, hoy) {
+// Estado de la declaración según la fecha de referencia y la hora del club.
+function estadoDeclaracion(salida, socioId, hoy = dates.today(), hora = dates.nowTime()) {
   const inscrito = salidas.estaInscrito(salida.id, socioId);
   const participacion = deSocio(salida.id, socioId);
-  const fechaAlcanzada = hoy >= salida.fecha;
+  const fechaAlcanzada = salidas.estadoEfectivo(salida, `${hoy} ${hora}`) === 'REALIZADA';
   let estado;
   if (participacion && participacion.fecha_declaracion) estado = 'DECLARADA';
   else if (participacion) estado = 'CONFIRMADA_DIRECTIVA';
@@ -26,16 +26,15 @@ function estadoDeclaracion(salida, socioId, hoy) {
   return { estado, inscrito, participacion, fechaAlcanzada };
 }
 
-// Declarar asistencia (una sola vez, desde el día de la salida)
-function declarar(salidaId, socioId, { archivo = null, nombreArchivo = null, hoy = dates.today() } = {}) {
+// Declarar asistencia una sola vez, desde la fecha y hora de inicio.
+function declarar(salidaId, socioId, { archivo = null, nombreArchivo = null, hoy = dates.today(), hora = dates.nowTime() } = {}) {
   const s = salidas.obtener(salidaId);
   if (!s) throw new ReglaError('La salida no existe.');
-  const e = estadoDeclaracion(s, socioId, hoy);
+  const e = estadoDeclaracion(s, socioId, hoy, hora);
   if (e.estado === 'NO_INSCRITO') throw new ReglaError('Apúntate a esta salida para declarar tu asistencia.');
-  if (e.estado === 'ANTES') throw new ReglaError('Podrás declarar tu asistencia desde el día de la salida.');
+  if (e.estado === 'ANTES') throw new ReglaError(`Podrás declarar tu asistencia desde el ${dates.corta(s.fecha)} a las ${s.hora}.`);
   if (e.participacion) throw new ReglaError('Ya has enviado tu declaración para esta ruta. No puedes enviarla otra vez.', 'REGN-010');
   if (e.estado !== 'DISPONIBLE') throw new ReglaError('No se puede declarar la asistencia a esta salida.');
-  const hora = dates.nowTime();
   db.run(
     "INSERT INTO participaciones (salida_id, socio_id, fecha_declaracion, evidencia_archivo, evidencia_nombre, estado_validacion) VALUES (?,?,?,?,?,'PENDIENTE')",
     salidaId, socioId, `${hoy} ${hora}`, archivo, nombreArchivo,

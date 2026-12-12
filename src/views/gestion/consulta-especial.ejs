@@ -1,0 +1,44 @@
+<%- include('../partials/top', { variant: 'gestion' }) %>
+<div class="container page">
+  <div class="page-head">
+    <h1>Confirmar participantes</h1>
+    <p class="sub"><%= salida.ruta_nombre %> · <%= dates.media(salida.fecha) %> · <%= salida.hora %></p>
+  </div>
+  <%- include('../partials/flash') %>
+  <section class="card">
+    <h2 class="card-title">Socios apuntados · <%= filas.length %></h2>
+    <p class="sub">Las nuevas inscripciones se cierran el <%= dates.corta(plazo.cierre) %>. La directiva revisa la lista y confirma los participantes.</p>
+    <% if (filas.length) { %>
+      <div class="table-wrap mt-16">
+        <table class="table">
+          <thead><tr><th>Nombre y apellidos</th><th>Fecha de inscripción</th></tr></thead>
+          <tbody>
+            <% filas.forEach((f) => { %>
+              <tr><td><%= f.nombre %> <%= f.apellidos %></td><td><%= dates.corta(f.fecha.slice(0, 10)) %></td></tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %>
+      <p class="empty">No hay socios apuntados a esta salida.</p>
+    <% } %>
+    <% if (salida.estado === 'CANCELADA') { %>
+      <p class="text-danger">La salida está cancelada.</p>
+    <% } else if (salida.consulta_confirmada_en) { %>
+      <p class="mt-16 strong">Participantes confirmados: <%= salida.participantes_confirmados %> · <%= dates.diaHora(salida.consulta_confirmada_en) %></p>
+    <% } else if (!puedeConfirmar) { %>
+      <p class="mt-16">Podrás confirmar la lista desde el <%= dates.corta(plazo.cierre) %>.</p>
+    <% } else if (filas.length) { %>
+      <form class="mt-16" method="post" action="/gestion/salidas/<%= salida.id %>/participantes">
+        <p>Al confirmar, se avisará por correo electrónico a los socios apuntados.</p>
+        <button class="btn btn-primary" type="submit">Confirmar participantes y avisar</button>
+      </form>
+    <% } else { %>
+      <form class="mt-16" method="post" action="/gestion/salidas/<%= salida.id %>/cancelar" data-confirm="¿Cancelar esta salida especial?">
+        <button class="btn btn-secondary" type="submit">Cancelar salida</button>
+      </form>
+    <% } %>
+  </section>
+  <p class="mt-16"><a class="link-back" href="/gestion/salidas">← Volver a salidas</a></p>
+</div>
+<%- include('../partials/bottom', { variant: 'gestion' }) %>

@@ -76,19 +76,23 @@ router.get('/socios', requireGestion('socios'), (req, res) => {
 });
 
 router.get('/socios/nuevo', requireGestion('socios'), (req, res) => {
-  res.render('gestion/nuevo-socio', { titulo: 'Nuevo socio', tab: 'socios', valores: {} });
+  res.render('gestion/nuevo-socio', {
+    titulo: 'Nuevo socio', tab: 'socios', valores: { fecha_pago: dates.isoToDmy(dates.today()) },
+    importeCuota: cuotas.importeAnio(dates.anio(dates.today())),
+  });
 });
 
 router.post('/socios/nuevo', requireGestion('socios'), (req, res) => {
   try {
     const { id, numero } = socios.crearDirecto(req.body, req.usuario.id);
-    flash(req, 'ok', `Socio creado con el número ${numero}. Su cuota de ${dates.anio(dates.today())} queda pendiente de pago.`);
+    flash(req, 'ok', `Socio creado con el número ${numero}. Su primera cuota queda pagada y su comprobante está disponible.`);
     return res.redirect(`/gestion/socios/${id}`);
   } catch (e) {
     if (!(e instanceof ReglaError)) throw e;
     return res.status(400).render('gestion/nuevo-socio', {
       titulo: 'Nuevo socio', tab: 'socios', errores: e.errores || {}, error: e.errores ? null : e.message,
       valores: { ...req.body, password: '', password2: '' },
+      importeCuota: cuotas.importeAnio(dates.anio(dates.today())),
     });
   }
 });
@@ -199,6 +203,25 @@ router.post('/salidas/:id/cancelar', requireGestion('salidas'), accion((req, res
   flash(req, 'ok', 'Salida cancelada. Se ha avisado a los socios por correo y WhatsApp.');
   res.redirect('/gestion/salidas');
 }, '/gestion/salidas'));
+
+router.get('/salidas/:id/participantes', requireGestion('salidas'), (req, res) => {
+  const salida = salidas.obtener(Number(req.params.id));
+  if (!salida || salida.tipo !== 'ESPECIAL') {
+    return res.status(404).render('public/error', { titulo: 'Salida especial no encontrada', mensaje: 'Selecciona una salida especial para confirmar sus participantes.' });
+  }
+  const plazo = salidas.plazoConsulta(salida, dates.today());
+  return res.render('gestion/consulta-especial', {
+    titulo: 'Confirmar participantes', tab: 'salidas', salida, plazo,
+    filas: salidas.inscritos(salida.id),
+    puedeConfirmar: salida.estado !== 'CANCELADA' && dates.today() >= plazo.cierre,
+  });
+});
+
+router.post('/salidas/:id/participantes', requireGestion('salidas'), accion((req, res) => {
+  const resultado = salidas.confirmarParticipantes(Number(req.params.id), req.usuario.id);
+  flash(req, 'ok', resultado.nueva ? `Confirmación registrada para ${resultado.participantes} participantes.` : 'Los participantes ya estaban confirmados.');
+  res.redirect(`/gestion/salidas/${req.params.id}/participantes`);
+}, (req) => `/gestion/salidas/${req.params.id}/participantes`));
 
 router.get('/rutas/nueva', requireGestion('salidas'), (req, res) => {
   res.render('gestion/crear-ruta', { titulo: 'Crear ruta', tab: 'salidas', valores: {} });
