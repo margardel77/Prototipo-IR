@@ -1032,7 +1032,7 @@ form.va-b1 > .btn { width: 100%; }
 .lg-volver { display: flex; width: fit-content; align-items: center; gap: 10px; margin-top: 36px; font-size: 15px; line-height: 1.21; font-weight: 600; color: var(--green); }
 .lg-volver:hover { text-decoration: underline; }
 .lg { display: grid; grid-template-columns: 572px minmax(0, 544px); column-gap: 144px; align-items: start; margin-top: 37.85px; }
-.lg-panel { background: #9DDE7D; color: var(--dark); border: 2px solid var(--dark); border-radius: 14px; min-height: 636px; padding: 41px 40px 43.27px; display: flex; flex-direction: column; }
+.lg-panel { background: var(--soft-2); color: var(--dark); border: 1.5px solid var(--dark); border-radius: 14px; min-height: 636px; padding: 41px 40px 43.27px; display: flex; flex-direction: column; }
 .lg-eyebrow { font-size: 12px; line-height: 1.21; font-weight: 700; text-transform: uppercase; color: var(--green); }
 .lg-panel h2 { margin-top: 58.73px; font-size: 64px; line-height: 69px; font-weight: 700; letter-spacing: -0.028em; }
 .lg-lead { margin-top: 36.65px; font-size: 23px; line-height: 32px; color: var(--green); }
