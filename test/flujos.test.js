@@ -219,14 +219,16 @@ test('permisos: socio sin cargo no entra en gestión y la tesorera solo ve sus f
   assert.match((await c.gestion('socio@example.com')).text, /misma cuenta/);
 });
 
-test('gestión: crear ruta, publicar salida con 14 días y registrar el pago de una cuota', async () => {
+test('gestión: crear ruta, publicar salida con 14 días y registrar el pago de una cuota', async (t) => {
+  t.mock.method(dates, 'today', () => '2026-12-13');
+  t.mock.method(dates, 'now', () => '2026-12-13 12:00');
   const g = cliente();
   await g.login('socio@example.com');
   await g.gestion('socio@example.com');
   const ruta = await g.req('/gestion/rutas', { method: 'POST', form: { nombre: 'Vega del Guadalquivir', kilometros: '51,5', recorrido: 'Brenes → Tocina → Brenes', puntos_intermedios: 'Tocina', vuelta_a: 'Por la vega', vuelta_b: 'Por Cantillana' } });
   assert.match(ruta.location, /^\/gestion\/salidas\?ruta=\d+$/);
   const rutaId = ruta.location.split('=')[1];
-  const corta = await g.req('/gestion/salidas', { method: 'POST', form: { fecha: '25/11/2026', hora: '09:00', tipo: 'SEMANAL', ruta_id: rutaId } });
+  const corta = await g.req('/gestion/salidas', { method: 'POST', form: { fecha: '26/12/2026', hora: '09:00', tipo: 'SEMANAL', ruta_id: rutaId } });
   assert.equal(corta.status, 400);
   assert.match(corta.text, /14 días de antelación/);
   const pub = await g.req('/gestion/salidas', { method: 'POST', form: { fecha: '27/12/2026', hora: '09:00', tipo: 'SEMANAL', ruta_id: rutaId } });

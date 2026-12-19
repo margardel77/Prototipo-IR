@@ -11,7 +11,7 @@
   <div class="productos">
     <% articulos.forEach((a) => { %>
       <article class="producto">
-        <a href="/equipacion/articulos/<%= a.id %>" tabindex="-1"><%- include('../partials/foto-producto') %></a>
+        <a href="/equipacion/articulos/<%= a.id %>" tabindex="-1"><%- include('../partials/foto-producto', { articulo: a }) %></a>
         <h2><%= a.nombre %></h2>
         <div class="precio"><%= fmt.euros(a.precio_base) %></div>
         <p><%= a.descripcion %></p>
