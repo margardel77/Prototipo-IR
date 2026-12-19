@@ -9,11 +9,40 @@ const db = require('./database');
 const dates = require('../lib/dates');
 const { importeAnio } = require('../services/cuotas');
 const { puntosPorTipo } = require('../services/participacion');
+const { crearRuta } = require('../services/salidas');
 const { siguienteNumero } = require('../services/socios');
 
 const PASSWORD_DEMO = 'socio1234';
 // Versión de los datos de ejemplo: súbela cuando cambien los mockups.
 const SEED_VERSION = '2';
+
+const SALIDAS_PRUEBA = [
+  {
+    clave: 'salida_prueba_reyes',
+    fecha: '2027-01-06',
+    ruta: {
+      nombre: 'Ruta de Reyes (prueba)',
+      recorrido: 'Brenes → ribera del Guadalquivir → Brenes',
+      kilometros: 32,
+      puntos_intermedios: 'Ribera del Guadalquivir',
+      vuelta_a: 'Por la ribera',
+      vuelta_b: 'Por el pueblo',
+    },
+  },
+  {
+    clave: 'salida_prueba_vega',
+    fecha: '2027-01-17',
+    ruta: {
+      nombre: 'Caminos de la Vega (prueba)',
+      recorrido: 'Brenes → Alcalá del Río → caminos de la vega → Brenes',
+      kilometros: 38,
+      puntos_intermedios: 'Alcalá del Río · Caminos de la vega',
+      vuelta_a: 'Por los caminos de la vega',
+      vuelta_b: 'Por Alcalá del Río',
+    },
+    numerosInscritos: [1, 2],
+  },
+];
 
 const SOCIOS_PRUEBA = [
   [1, 'Juan Manuel', 'Canseco Abato'],
@@ -37,6 +66,31 @@ const SOCIOS_PRUEBA = [
   [25, 'Sergio', 'Ruiz López'],
   [26, 'Antonio José', 'Zambrano Muñoz'],
 ];
+
+function cargarSalidasPrueba() {
+  for (const { clave, fecha, ruta, numerosInscritos = [] } of SALIDAS_PRUEBA) {
+    db.tx(() => {
+      const carga = db.run('INSERT OR IGNORE INTO meta (clave, valor) VALUES (?,?)', clave, fecha);
+      if (!carga.changes) return;
+
+      const existente = db.get('SELECT id FROM rutas WHERE nombre=?', ruta.nombre);
+      const rutaId = existente?.id ?? crearRuta(ruta);
+      const publicada = '2026-12-19';
+      const { lastInsertRowid: salidaId } = db.run(
+        `INSERT INTO salidas (ruta_id, fecha, hora, tipo, estado, fecha_publicacion)
+         VALUES (?,?,'09:00','SEMANAL','PUBLICADA',?)`, rutaId, fecha, publicada,
+      );
+
+      const inscritos = SOCIOS_PRUEBA.filter(([numero]) => numerosInscritos.includes(numero));
+      for (const [, nombre, apellidos] of inscritos) {
+        db.run(`INSERT INTO inscripciones (salida_id, socio_id, fecha, origen)
+                SELECT ?, id, ?, 'MANUAL' FROM socios
+                WHERE nombre=? AND apellidos=? AND estado='ACTIVO' ORDER BY id LIMIT 1`,
+          salidaId, `${publicada} 10:00`, nombre, apellidos);
+      }
+    });
+  }
+}
 
 function cargarSociosPrueba() {
   return db.tx(() => {
@@ -268,4 +322,4 @@ if (require.main === module) {
   db.close();
 }
 
-module.exports = { seed, isEmpty, versionAntigua, PASSWORD_DEMO };
+module.exports = { seed, cargarSalidasPrueba, isEmpty, versionAntigua, PASSWORD_DEMO };

@@ -12,7 +12,8 @@ const dates = require('../src/lib/dates');
 const fmt = require('../src/lib/format');
 
 db.open(':memory:');
-require('../src/db/seed').seed();
+const seed = require('../src/db/seed');
+seed.seed();
 const participacion = require('../src/services/participacion');
 const salidas = require('../src/services/salidas');
 const socios = require('../src/services/socios');
@@ -81,6 +82,26 @@ test('antelación de 14 días y opciones de vuelta en salidas semanales (REGN-00
 
 test('el nombre de ruta es único (CU-001)', () => {
   assert.throws(() => salidas.crearRuta({ nombre: 'caminos y olivares', kilometros: '40', recorrido: 'x' }), ReglaError);
+});
+
+test('las salidas de prueba se cargan una sola vez y conservan sus cambios', () => {
+  seed.cargarSalidasPrueba();
+  const calendario = salidas.calendario({ hoy: '2026-12-19' });
+  const reyes = calendario.find((s) => s.ruta_nombre === 'Ruta de Reyes (prueba)');
+  const vega = calendario.find((s) => s.ruta_nombre === 'Caminos de la Vega (prueba)');
+  assert.equal(reyes.fecha, '2027-01-06');
+  assert.equal(vega.fecha, '2027-01-17');
+  assert.equal(vega.hora, '09:00');
+  assert.equal(vega.estado, 'PUBLICADA');
+  const inscritos = salidas.inscritos(vega.id);
+  assert.deepEqual(inscritos.map((s) => `${s.nombre} ${s.apellidos}`), ['Juan Manuel Canseco Abato', 'Andrés Espino Suárez']);
+
+  db.run("UPDATE salidas SET estado='CANCELADA' WHERE id=?", reyes.id);
+  db.run('DELETE FROM inscripciones WHERE salida_id=? AND socio_id=?', vega.id, inscritos[0].socio_id);
+  seed.cargarSalidasPrueba();
+  const filas = salidas.listarGestion().filter((s) => [reyes.ruta_nombre, vega.ruta_nombre].includes(s.ruta_nombre));
+  assert.deepEqual(filas.map((s) => [s.id, s.estado]), [[vega.id, 'PUBLICADA'], [reyes.id, 'CANCELADA']]);
+  assert.deepEqual(salidas.inscritos(vega.id), inscritos.slice(1));
 });
 
 test('plazo de consulta de salidas especiales (REGN-009)', () => {

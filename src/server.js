@@ -59,6 +59,7 @@ if (require.main === module) {
     console.log('Aviso: los datos de ejemplo son de una versión anterior de los mockups.\n' +
       'Para cargar los nuevos (borra los datos actuales), para el servidor y ejecuta:  npm run seed');
   }
+  if (config.demoTools) seed.cargarSalidasPrueba();
   tareas.programar();
   const server = crearApp().listen(config.port, () => {
     console.log(`Club Ciclista de Brenes en http://localhost:${config.port}`);
