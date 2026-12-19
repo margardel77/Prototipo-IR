@@ -7,10 +7,87 @@ const bcrypt = require('bcryptjs');
 const config = require('../config');
 const db = require('./database');
 const dates = require('../lib/dates');
+const { importeAnio } = require('../services/cuotas');
+const { puntosPorTipo } = require('../services/participacion');
+const { siguienteNumero } = require('../services/socios');
 
 const PASSWORD_DEMO = 'socio1234';
 // Versión de los datos de ejemplo: súbela cuando cambien los mockups.
 const SEED_VERSION = '2';
+
+const SOCIOS_PRUEBA = [
+  [1, 'Juan Manuel', 'Canseco Abato'],
+  [2, 'Andrés', 'Espino Suárez'],
+  [3, 'Leandro', 'Ruda Ruda'],
+  [5, 'Francisco Javier', 'García Díaz'],
+  [7, 'Andrés', 'Valle García'],
+  [8, 'Juan Alfonso', 'Valle García'],
+  [9, 'Pedro', 'Magallanes Sánchez'],
+  [11, 'Juan Carlos', 'Montero García'],
+  [12, 'Ricardo', 'Lucas Cortés'],
+  [14, 'Francisco José', 'Sánchez Gaona'],
+  [15, 'José Rosendo', 'Jiménez'],
+  [16, 'José Félix', 'Lara'],
+  [17, 'Pepe', 'Lara'],
+  [18, 'Miguel Ángel', 'Morilla Guzmán'],
+  [19, 'Francisco José', 'Campos Jareño'],
+  [20, 'Rafael', 'Espino García'],
+  [21, 'Manuel', 'Magro Barrera'],
+  [23, 'José Antonio', 'Marchena Vela'],
+  [25, 'Sergio', 'Ruiz López'],
+  [26, 'Antonio José', 'Zambrano Muñoz'],
+];
+
+function cargarSociosPrueba() {
+  return db.tx(() => {
+    const clave = 'socios_prueba_2026';
+    if (db.get('SELECT 1 FROM meta WHERE clave=?', clave)) return 0;
+
+    const salidas = db.all(
+      `SELECT id, fecha, publicada_por FROM salidas
+       WHERE tipo='SEMANAL' AND estado='PUBLICADA' AND fecha IN ('2026-09-06', '2026-09-13', '2026-09-20')
+       ORDER BY fecha, id LIMIT 3`,
+    );
+    if (salidas.length === 0) throw new Error('Faltan las salidas semanales de ejemplo para la clasificación.');
+
+    const alta = '2026-01-01';
+    const importe = importeAnio(2026);
+    const puntos = puntosPorTipo('SEMANAL');
+    SOCIOS_PRUEBA.forEach(([numeroListado, nombre, apellidos], i) => {
+      // El correo nulo y el hash vacío permiten guardar la ficha sin acceso al área privada.
+      const { lastInsertRowid: socioId } = db.run(
+        `INSERT INTO socios (nombre, apellidos, fecha_nacimiento, direccion, telefono, email, password_hash, fecha_alta, estado, creado_en)
+         VALUES (?,?,?,'Dirección de prueba','',NULL,'',?,'ACTIVO',?)`,
+        nombre, apellidos, `${1965 + i * 2}-06-15`, alta, `${alta} 10:00`,
+      );
+      const ocupado = db.get('SELECT 1 FROM asignaciones_numero WHERE numero=?', numeroListado);
+      const numero = ocupado ? siguienteNumero() : numeroListado;
+      db.run('INSERT INTO asignaciones_numero (socio_id, numero, fecha_asignacion) VALUES (?,?,?)', socioId, numero, alta);
+
+      const pagada = i % 4 !== 0;
+      const fechaPago = pagada ? '2026-01-20' : null;
+      const forma = pagada ? (i % 2 === 0 ? 'EFECTIVO' : 'BANCO') : null;
+      const { lastInsertRowid: cuotaId } = db.run(
+        'INSERT INTO cuotas (socio_id, anio, importe, estado, fecha_pago, forma_pago) VALUES (?,2026,?,?,?,?)',
+        socioId, importe, pagada ? 'PAGADA' : 'PENDIENTE', fechaPago, forma,
+      );
+      if (pagada) {
+        db.run('INSERT INTO comprobantes (cuota_id, fecha_emision, mensaje) VALUES (?,?,?)',
+          cuotaId, fechaPago, `${config.club.nombre} · Comprobante de prueba de cuota 2026`);
+      }
+
+      for (const salida of salidas.slice(0, 1 + i % salidas.length)) {
+        db.run("INSERT INTO inscripciones (salida_id, socio_id, fecha, origen) VALUES (?,?,?,'MANUAL')",
+          salida.id, socioId, `${dates.addDays(salida.fecha, -3)} 19:00`);
+        db.run(`INSERT INTO participaciones (salida_id, socio_id, estado_validacion, validador_id, fecha_validacion, puntos_asignados)
+                VALUES (?,?,'APROBADA',?,?,?)`, salida.id, socioId, salida.publicada_por, `${salida.fecha} 14:00`, puntos);
+      }
+    });
+
+    db.run('INSERT INTO meta (clave, valor) VALUES (?,?)', clave, String(SOCIOS_PRUEBA.length));
+    return SOCIOS_PRUEBA.length;
+  });
+}
 
 function seed() {
   const hash = bcrypt.hashSync(PASSWORD_DEMO, 10);
@@ -156,6 +233,7 @@ function seed() {
     ins('INSERT INTO carrito (socio_id, articulo_id, talla, cantidad) VALUES (?,?,?,?)', ej, maillot, 'L', 1);
     ins('INSERT INTO carrito (socio_id, articulo_id, talla, cantidad) VALUES (?,?,?,?)', ej, culote, 'M', 1);
 
+    cargarSociosPrueba();
     db.run('INSERT OR REPLACE INTO meta (clave, valor) VALUES (?,?)', 'seed_version', SEED_VERSION);
   });
 
@@ -172,12 +250,21 @@ function versionAntigua() {
 function isEmpty() { return !db.get('SELECT id FROM socios LIMIT 1'); }
 
 if (require.main === module) {
-  if (process.argv.includes('--reset')) {
+  const soloSociosPrueba = process.argv.includes('--socios-prueba');
+  if (!soloSociosPrueba && process.argv.includes('--reset')) {
     for (const f of [config.dbFile, `${config.dbFile}-wal`, `${config.dbFile}-shm`]) fs.rmSync(f, { force: true });
     fs.rmSync(config.uploadsDir, { recursive: true, force: true });
   }
   db.open();
-  if (isEmpty()) { seed(); console.log(`Datos de ejemplo cargados. Contraseña de todas las cuentas: ${PASSWORD_DEMO}`); } else console.log('La base de datos ya tiene datos.');
+  if (soloSociosPrueba) {
+    const cantidad = cargarSociosPrueba();
+    console.log(cantidad ? `${cantidad} socios de prueba añadidos.` : 'Los socios de prueba ya están cargados.');
+  } else if (isEmpty()) {
+    seed();
+    console.log(`Datos de ejemplo cargados. Contraseña de las cuentas de ejemplo: ${PASSWORD_DEMO}`);
+  } else {
+    console.log('La base de datos ya tiene datos.');
+  }
   db.close();
 }
 

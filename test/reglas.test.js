@@ -57,9 +57,14 @@ test('formatos de fecha, euros y tiempos', () => {
 
 test('clasificación del semestre a partir de las participaciones validadas', () => {
   const filas = participacion.clasificacion(dates.periodoPorClave('2026-2'));
-  assert.deepEqual(filas.map((f) => [`${f.nombre} ${f.apellidos}`, f.puntos, f.puesto]), [
+  assert.equal(filas.length, 23);
+  assert.deepEqual(filas.slice(0, 3).map((f) => [`${f.nombre} ${f.apellidos}`, f.puntos, f.puesto]), [
     ['Socio de ejemplo A', 24, 1], ['Socio de ejemplo B', 18, 2], ['Socio de ejemplo C', 12, 3],
   ]);
+  const cuotasPrueba = cuotas.listarPorAnio(2026).filter((c) => c.email === null);
+  assert.equal(cuotasPrueba.length, 20);
+  assert.deepEqual(new Set(filas.slice(3).map((f) => f.socio_id)), new Set(cuotasPrueba.map((c) => c.socio_id)));
+  assert.deepEqual(new Set(filas.slice(3).map((f) => f.puntos)), new Set([3, 6, 9]));
 });
 
 test('antelación de 14 días y opciones de vuelta en salidas semanales (REGN-007, REGN-008)', () => {
