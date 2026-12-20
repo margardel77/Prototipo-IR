@@ -136,20 +136,16 @@
   // ---- Preparar salida: ruta seleccionada ----
   const rutaSel = $('[data-ruta-select]');
   if (rutaSel) {
-    const tipoBox = $('[data-tipo]');
+    const tipo = $('#tipo', rutaSel.form);
+    const semanal = $('option[value="SEMANAL"]', tipo);
     const upd = () => {
       const o = rutaSel.selectedOptions[0];
       if (!o) return;
       $('[data-ruta-km]').textContent = o.dataset.km || '—';
       $('[data-ruta-vueltas]').textContent = o.dataset.vueltas || '—';
-      // Sin vueltas A y B no puede ser una salida semanal (REGN-008): se pregunta el tipo
-      if (tipoBox) {
-        const tipo = $('select', tipoBox);
-        if (o.dataset.semanal === '1') { tipo.value = 'SEMANAL'; tipoBox.hidden = true; } else {
-          if (tipo.value === 'SEMANAL') tipo.value = 'PRUEBA_SOCIAL';
-          tipoBox.hidden = false;
-        }
-      }
+      // REGN-008 · La salida semanal requiere las dos opciones de vuelta.
+      semanal.disabled = o.dataset.semanal !== '1';
+      if (semanal.disabled && tipo.value === 'SEMANAL') tipo.value = 'PRUEBA_SOCIAL';
     };
     rutaSel.addEventListener('change', upd);
   }

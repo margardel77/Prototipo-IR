@@ -172,7 +172,7 @@ function vistaPreparar(req, res, extra = {}) {
   res.status(extra.status || 200).render('gestion/preparar', {
     titulo: 'Preparar una salida', tab: 'salidas', rutas, editando, valores,
     errores: extra.errores || {}, error: extra.error,
-    programadas: salidas.listarGestion().filter((s) => s.estado_efectivo === 'PUBLICADA').reverse(),
+    publicadas: salidas.listarGestion().filter((s) => s.estado === 'PUBLICADA' && (s.estado_efectivo === 'PUBLICADA' || s.tipo === 'ESPECIAL')).reverse(),
     sugerida,
   });
 }
@@ -195,14 +195,16 @@ router.post('/salidas', requireGestion('salidas'), (req, res) => {
 router.get('/salidas/:id/publicada', requireGestion('salidas'), (req, res) => {
   const s = salidas.obtener(Number(req.params.id));
   if (!s) return res.redirect('/gestion/salidas');
-  res.render('gestion/publicada', { titulo: 'Salida publicada', tab: 'salidas', salida: s });
+  res.render('gestion/publicada', { titulo: 'Salida publicada', tab: 'salidas', salida: s, plazo: salidas.plazoConsulta(s, dates.today()) });
 });
 
+const revisionEspecial = (req) => `/gestion/salidas/${req.params.id}/participantes`;
+const volverTrasCancelar = (req) => req.body?.volver === 'participantes' ? revisionEspecial(req) : '/gestion/salidas';
 router.post('/salidas/:id/cancelar', requireGestion('salidas'), accion((req, res) => {
   salidas.cancelar(Number(req.params.id));
   flash(req, 'ok', 'Salida cancelada. Se ha avisado a los socios por correo y WhatsApp.');
-  res.redirect('/gestion/salidas');
-}, '/gestion/salidas'));
+  res.redirect(volverTrasCancelar(req));
+}, volverTrasCancelar));
 
 router.get('/salidas/:id/participantes', requireGestion('salidas'), (req, res) => {
   const salida = salidas.obtener(Number(req.params.id));
@@ -210,18 +212,19 @@ router.get('/salidas/:id/participantes', requireGestion('salidas'), (req, res) =
     return res.status(404).render('public/error', { titulo: 'Salida especial no encontrada', mensaje: 'Selecciona una salida especial para confirmar sus participantes.' });
   }
   const plazo = salidas.plazoConsulta(salida, dates.today());
+  const puedeRevisar = salida.estado === 'PUBLICADA' && plazo.finalizado;
   return res.render('gestion/consulta-especial', {
-    titulo: 'Confirmar participantes', tab: 'salidas', salida, plazo,
-    filas: salidas.inscritos(salida.id),
-    puedeConfirmar: salida.estado !== 'CANCELADA' && dates.today() >= plazo.cierre,
+    titulo: 'Confirmar participantes', tab: 'salidas', salida, plazo, puedeRevisar,
+    filas: puedeRevisar ? salidas.inscritos(salida.id) : [],
+    responsable: salida.consulta_confirmada_por ? socios.obtener(salida.consulta_confirmada_por) : null,
   });
 });
 
 router.post('/salidas/:id/participantes', requireGestion('salidas'), accion((req, res) => {
-  const resultado = salidas.confirmarParticipantes(Number(req.params.id), req.usuario.id);
+  const resultado = salidas.confirmarParticipantes(Number(req.params.id), req.usuario.id, dates.today(), Number(req.body?.participantes));
   flash(req, 'ok', resultado.nueva ? `Confirmación registrada para ${resultado.participantes} participantes.` : 'Los participantes ya estaban confirmados.');
-  res.redirect(`/gestion/salidas/${req.params.id}/participantes`);
-}, (req) => `/gestion/salidas/${req.params.id}/participantes`));
+  res.redirect(revisionEspecial(req));
+}, revisionEspecial));
 
 router.get('/rutas/nueva', requireGestion('salidas'), (req, res) => {
   res.render('gestion/crear-ruta', { titulo: 'Crear ruta', tab: 'salidas', valores: {} });
@@ -251,6 +254,7 @@ router.get('/participacion', requireGestion('participacion'), (req, res) => {
   res.render('gestion/participacion', {
     titulo: 'Participación de la ruta', tab: 'participacion', salida, lista, pendientes,
     filas: salida ? participacion.listaSalida(salida.id) : [],
+    puedeAnadir: salida?.estado === 'PUBLICADA' && salidas.plazoConsulta(salida, dates.today()).abierto,
     candidatos: salida ? socios.activos().filter((s) => s.id !== req.usuario.id) : [], // uno mismo se apunta desde su área
   });
 });

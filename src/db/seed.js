@@ -42,6 +42,20 @@ const SALIDAS_PRUEBA = [
     },
     numerosInscritos: [1, 2],
   },
+  {
+    clave: 'salida_especial_prueba_invierno',
+    fecha: '2026-12-27',
+    tipo: 'ESPECIAL',
+    publicada: '2026-12-12',
+    inscripcion: '2026-12-15 10:00',
+    ruta: {
+      nombre: 'Especial de invierno (prueba)',
+      recorrido: 'Brenes → Alcalá del Río → Guillena → Brenes',
+      kilometros: 40,
+      puntos_intermedios: 'Alcalá del Río · Guillena',
+    },
+    emailsInscritos: ['socioa@example.com', 'socioc@example.com'],
+  },
 ];
 
 const SOCIOS_PRUEBA = [
@@ -68,17 +82,17 @@ const SOCIOS_PRUEBA = [
 ];
 
 function cargarSalidasPrueba() {
-  for (const { clave, fecha, ruta, numerosInscritos = [] } of SALIDAS_PRUEBA) {
+  for (const { clave, fecha, ruta, tipo = 'SEMANAL', publicada = '2026-12-19', inscripcion = `${publicada} 10:00`,
+    numerosInscritos = [], emailsInscritos = [] } of SALIDAS_PRUEBA) {
     db.tx(() => {
       const carga = db.run('INSERT OR IGNORE INTO meta (clave, valor) VALUES (?,?)', clave, fecha);
       if (!carga.changes) return;
 
       const existente = db.get('SELECT id FROM rutas WHERE nombre=?', ruta.nombre);
       const rutaId = existente?.id ?? crearRuta(ruta);
-      const publicada = '2026-12-19';
       const { lastInsertRowid: salidaId } = db.run(
         `INSERT INTO salidas (ruta_id, fecha, hora, tipo, estado, fecha_publicacion)
-         VALUES (?,?,'09:00','SEMANAL','PUBLICADA',?)`, rutaId, fecha, publicada,
+         VALUES (?,?,'09:00',?,'PUBLICADA',?)`, rutaId, fecha, tipo, publicada,
       );
 
       const inscritos = SOCIOS_PRUEBA.filter(([numero]) => numerosInscritos.includes(numero));
@@ -86,7 +100,11 @@ function cargarSalidasPrueba() {
         db.run(`INSERT INTO inscripciones (salida_id, socio_id, fecha, origen)
                 SELECT ?, id, ?, 'MANUAL' FROM socios
                 WHERE nombre=? AND apellidos=? AND estado='ACTIVO' ORDER BY id LIMIT 1`,
-          salidaId, `${publicada} 10:00`, nombre, apellidos);
+          salidaId, inscripcion, nombre, apellidos);
+      }
+      for (const email of emailsInscritos) {
+        db.run(`INSERT INTO inscripciones (salida_id, socio_id, fecha, origen)
+                SELECT ?, id, ?, 'MANUAL' FROM socios WHERE email=? AND estado='ACTIVO'`, salidaId, inscripcion, email);
       }
     });
   }

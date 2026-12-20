@@ -28,15 +28,21 @@ function registrar(canal, destinatario, asunto, cuerpo, estado) {
   return Number(r.lastInsertRowid);
 }
 
-// Devuelve true si el correo se ha entregado (o simulado) correctamente.
-function enviarEmail(destinatario, asunto, cuerpo) {
-  if (!destinatario) return false;
+// Registra el aviso y devuelve el envío SMTP para iniciarlo después de confirmar la operación.
+function prepararEmail(destinatario, asunto, cuerpo) {
+  if (!destinatario) return null;
   const t = getTransporter();
-  if (!t) { registrar('EMAIL', destinatario, asunto, cuerpo, 'SIMULADO'); return true; }
-  const id = registrar('EMAIL', destinatario, asunto, cuerpo, 'PENDIENTE');
-  t.sendMail({ from: config.smtp.from, to: destinatario, subject: asunto, text: cuerpo })
+  const id = registrar('EMAIL', destinatario, asunto, cuerpo, t ? 'PENDIENTE' : 'SIMULADO');
+  if (!t) return null;
+  return () => Promise.resolve()
+    .then(() => t.sendMail({ from: config.smtp.from, to: destinatario, subject: asunto, text: cuerpo }))
     .then(() => db.run("UPDATE comunicaciones SET estado='ENVIADO', enviado_en=? WHERE id=?", dates.now(), id))
     .catch((e) => db.run("UPDATE comunicaciones SET estado='ERROR', error=? WHERE id=?", String(e.message || e), id));
+}
+
+function enviarEmail(destinatario, asunto, cuerpo) {
+  if (!destinatario) return false;
+  prepararEmail(destinatario, asunto, cuerpo)?.();
   return true;
 }
 
@@ -60,4 +66,4 @@ function bandeja(limit = 50) {
   return db.all('SELECT * FROM comunicaciones ORDER BY id DESC LIMIT ?', limit);
 }
 
-module.exports = { enviarEmail, enviarWhatsappGrupo, emailsDirectiva, emailsSociosActivos, bandeja };
+module.exports = { prepararEmail, enviarEmail, enviarWhatsappGrupo, emailsDirectiva, emailsSociosActivos, bandeja };

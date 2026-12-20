@@ -5,8 +5,6 @@
   const sel = rutas.find((r) => String(r.id) === String(valores.ruta_id)) || rutas[0];
   const conVueltas = (r) => Boolean(r && r.vuelta_a && r.vuelta_b);
   const vueltas = (r) => !r ? '—' : (r.vuelta_a && r.vuelta_b ? 'Vuelta A y vuelta B' : r.vuelta_a ? 'Solo vuelta A' : r.vuelta_b ? 'Solo vuelta B' : 'Sin opciones de vuelta');
-  // El tipo solo se pregunta cuando la ruta no admite una salida semanal (sin vueltas A y B) o al modificar una salida no semanal
-  const verTipo = !conVueltas(sel) || (valores.tipo && valores.tipo !== 'SEMANAL');
   const tipo = valores.tipo || (conVueltas(sel) ? 'SEMANAL' : 'PRUEBA_SOCIAL');
 %>
 <div class="container page prep-page">
@@ -42,10 +40,10 @@
           </select>
           <%- err('ruta_id') %>
         </div>
-        <div class="prep-tipo" data-tipo<%= verTipo ? '' : ' hidden' %>>
+        <div class="prep-tipo">
           <label class="prep-label" for="tipo">Tipo de salida</label>
           <select class="<%= cls('select select--md', 'tipo') %>" id="tipo" name="tipo">
-            <% Object.entries(fmt.ETIQ.tipoSalida).forEach(([k, t]) => { %><option value="<%= k %>" <%= tipo === k ? 'selected' : '' %>><%= t %></option><% }) %>
+            <% Object.entries(fmt.ETIQ.tipoSalida).forEach(([k, t]) => { %><option value="<%= k %>"<%= tipo === k ? ' selected' : '' %><%= k === 'SEMANAL' && !conVueltas(sel) ? ' disabled' : '' %>><%= t %></option><% }) %>
           </select>
           <%- err('tipo') %>
         </div>
@@ -65,14 +63,13 @@
     </section>
   </div>
 
-  <% if (programadas.length) { %>
-    <%# CU-003 «Modificar o cancelar salida»: no tiene mockup propio; se muestra debajo de la pantalla diseñada. %>
-    <h2 class="card-title prep-prog-titulo">Salidas programadas</h2>
+  <% if (publicadas.length) { %>
+    <h2 class="card-title prep-prog-titulo">Salidas publicadas</h2>
     <div class="table-wrap mt-16">
       <table class="table">
         <thead><tr><th>Fecha</th><th>Ruta</th><th>Tipo</th><th>Inscritos</th><th style="text-align:right">Acciones</th></tr></thead>
         <tbody>
-          <% programadas.forEach((s) => { %>
+          <% publicadas.forEach((s) => { %>
             <tr>
               <td><%= dates.media(s.fecha) %> · <%= s.hora %></td>
               <td><%= s.ruta_nombre %></td>
@@ -80,12 +77,14 @@
               <td><%= s.num_inscritos %></td>
               <td style="text-align:right; white-space:nowrap">
                 <% if (s.tipo === 'ESPECIAL') { %>
-                  <a class="btn btn-plain btn-sm" href="/gestion/salidas/<%= s.id %>/participantes">Participantes</a>
+                  <a class="btn btn-plain btn-sm" href="/gestion/salidas/<%= s.id %>/participantes">Revisar participantes</a>
                 <% } %>
-                <a class="btn btn-plain btn-sm" href="/gestion/salidas?editar=<%= s.id %>">Modificar</a>
-                <form method="post" action="/gestion/salidas/<%= s.id %>/cancelar" style="display:inline" data-confirm="¿Cancelar la salida «<%= s.ruta_nombre %>» del <%= dates.corta(s.fecha) %>? Se avisará a los socios.">
-                  <button class="btn btn-plain btn-sm text-danger" type="submit">Cancelar</button>
-                </form>
+                <% if (s.estado_efectivo === 'PUBLICADA') { %>
+                  <a class="btn btn-plain btn-sm" href="/gestion/salidas?editar=<%= s.id %>">Modificar</a>
+                  <form method="post" action="/gestion/salidas/<%= s.id %>/cancelar" style="display:inline" data-confirm="¿Cancelar la salida «<%= s.ruta_nombre %>» del <%= dates.corta(s.fecha) %>? Se avisará a los socios.">
+                    <button class="btn btn-plain btn-sm text-danger" type="submit">Cancelar</button>
+                  </form>
+                <% } %>
               </td>
             </tr>
           <% }) %>

@@ -95,6 +95,9 @@ function validarSalida(d, hoy, { salidaActual = null } = {}) {
   if (fecha && tipo === 'SEMANAL' && cambiaFecha && dates.diffDays(fecha, hoy) < config.antelacionSemanalDias) {
     errores.fecha = `Una salida semanal se publica con al menos ${config.antelacionSemanalDias} días de antelación (REGN-007).`;
   }
+  if (tipo && salidaActual?.consulta_confirmada_en && tipo !== 'ESPECIAL') {
+    errores.tipo = 'La salida debe seguir siendo especial porque ya tiene participantes confirmados.';
+  }
   if (r && tipo === 'SEMANAL' && (!r.vuelta_a || !r.vuelta_b)) {
     errores.ruta_id = 'Una salida semanal necesita una ruta con las opciones de vuelta A y B (REGN-008).';
   }
@@ -160,7 +163,9 @@ function estaInscrito(salidaId, socioId) {
 }
 function inscritos(salidaId) {
   return db.all(
-    `SELECT i.*, s.nombre, s.apellidos FROM inscripciones i JOIN socios s ON s.id = i.socio_id
+    `SELECT i.*, s.nombre, s.apellidos, s.email IS NOT NULL AND s.email <> '' AS tiene_email,
+            (SELECT numero FROM asignaciones_numero a WHERE a.socio_id=s.id AND a.fecha_fin IS NULL) AS numero
+     FROM inscripciones i JOIN socios s ON s.id = i.socio_id
      WHERE i.salida_id = ? ORDER BY i.fecha, i.id`, salidaId,
   );
 }
@@ -170,30 +175,38 @@ function plazoConsulta(s, hoy) {
   if (s.tipo !== 'ESPECIAL') return { abierto: true };
   const apertura = dates.addDays(s.fecha, -config.consultaEspecial.apertura);
   const cierre = dates.addDays(s.fecha, -config.consultaEspecial.cierre);
-  return { abierto: hoy >= apertura && hoy < cierre, apertura, cierre };
+  const finalizado = Boolean(s.consulta_confirmada_en) || hoy >= cierre;
+  return { abierto: hoy >= apertura && !finalizado, apertura, cierre, finalizado };
 }
 
-// CU-018: la inscripción se bloquea por fecha; la directiva confirma los participantes.
-function confirmarParticipantes(salidaId, actorId, hoy = dates.today()) {
-  return db.tx(() => {
+// CU-018 · Confirmar participantes al cierre de las inscripciones.
+function confirmarParticipantes(salidaId, actorId, hoy = dates.today(), totalRevisado) {
+  const envios = [];
+  const resultado = db.tx(() => {
     const s = obtener(salidaId);
     if (!s || s.tipo !== 'ESPECIAL') throw new ReglaError('La confirmación de participantes corresponde a una salida especial.');
     if (s.estado === 'CANCELADA') throw new ReglaError('No se pueden confirmar participantes de una salida cancelada.');
     const plazo = plazoConsulta(s, hoy);
-    if (hoy < plazo.cierre) throw new ReglaError(`Podrás confirmar los participantes desde el ${dates.corta(plazo.cierre)}.`);
+    if (!plazo.finalizado) throw new ReglaError(`Podrás confirmar los participantes desde el ${dates.corta(plazo.cierre)}.`);
     if (s.consulta_confirmada_en) return { participantes: s.participantes_confirmados, nueva: false };
     const lista = db.all(
       'SELECT s.nombre, s.email FROM inscripciones i JOIN socios s ON s.id=i.socio_id WHERE i.salida_id=? ORDER BY i.id', salidaId,
     );
     if (!lista.length) throw new ReglaError('No hay socios apuntados. Puedes cancelar la salida.');
+    if (totalRevisado !== undefined && totalRevisado !== lista.length) {
+      throw new ReglaError('El total de inscritos ha cambiado. Revisa la lista actualizada y vuelve a confirmar.');
+    }
     db.run('INSERT INTO confirmaciones_salida (salida_id,participantes,confirmada_por,confirmada_en) VALUES (?,?,?,?)',
       salidaId, lista.length, actorId, `${hoy} ${dates.nowTime()}`);
     for (const socio of lista) {
-      com.enviarEmail(socio.email, `Participación confirmada: ${s.ruta_nombre} · ${dates.corta(s.fecha)}`,
+      const enviar = com.prepararEmail(socio.email, `Participación confirmada: ${s.ruta_nombre} · ${dates.corta(s.fecha)}`,
         `Hola, ${socio.nombre}:\n\nLa directiva ha confirmado tu participación en la salida especial ${s.ruta_nombre}, el ${dates.corta(s.fecha)} a las ${s.hora}.\nParticipantes confirmados: ${lista.length}.`);
+      if (enviar) envios.push(enviar);
     }
     return { participantes: lista.length, nueva: true };
   });
+  envios.forEach((enviar) => enviar());
+  return resultado;
 }
 
 // CU-005 · Apuntarse a una salida
@@ -203,10 +216,11 @@ function inscribir(salidaId, socioId, { origen = 'APP', hoy = dates.today() } = 
   const socio = db.get('SELECT estado FROM socios WHERE id=?', socioId);
   if (!socio || socio.estado !== 'ACTIVO') throw new ReglaError('Solo los socios activos pueden apuntarse a las salidas.');
   if (estaInscrito(salidaId, socioId)) return false;
-  if (origen === 'APP') {
-    if (hoy > s.fecha) throw new ReglaError('Esta salida ya ha tenido lugar.');
-    const p = plazoConsulta(s, hoy);
-    if (!p.abierto) throw new ReglaError(`El plazo para apuntarse a esta salida especial va del ${dates.corta(p.apertura)} al ${dates.corta(dates.addDays(p.cierre, -1))}.`);
+  if (origen === 'APP' && hoy > s.fecha) throw new ReglaError('Esta salida ya ha tenido lugar.');
+  const p = plazoConsulta(s, hoy);
+  if (!p.abierto) {
+    if (s.consulta_confirmada_en) throw new ReglaError('Los participantes ya están confirmados y el plazo de inscripción está cerrado.');
+    throw new ReglaError(`El plazo para apuntarse a esta salida especial va del ${dates.corta(p.apertura)} al ${dates.corta(dates.addDays(p.cierre, -1))}.`);
   }
   db.run('INSERT INTO inscripciones (salida_id, socio_id, fecha, origen) VALUES (?,?,?,?)', salidaId, socioId, dates.now(), origen);
   return true;

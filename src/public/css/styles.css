@@ -889,7 +889,6 @@ form.det-btn1 > .btn { width: 100%; }
 .prep-select { background-size: 0 0; }
 .prep-select:hover, .prep-select:focus { background-size: auto; }
 .prep-tipo { margin-top: 23px; }
-.prep-tipo[hidden] { display: none; }
 .prep-crear { display: flex; width: 200px; margin-top: 23px; }
 .prep-hint { margin-top: 35px; font-size: 14px; line-height: 1.21; color: var(--muted); }
 .prep-botones { display: flex; gap: 16px; margin-top: 48.06px; }

@@ -89,6 +89,9 @@ test('las salidas de prueba se cargan una sola vez y conservan sus cambios', () 
   const calendario = salidas.calendario({ hoy: '2026-12-19' });
   const reyes = calendario.find((s) => s.ruta_nombre === 'Ruta de Reyes (prueba)');
   const vega = calendario.find((s) => s.ruta_nombre === 'Caminos de la Vega (prueba)');
+  const especial = calendario.find((s) => s.ruta_nombre === 'Especial de invierno (prueba)');
+  assert.equal(especial.tipo, 'ESPECIAL');
+  assert.equal(especial.num_inscritos, 2);
   assert.equal(reyes.fecha, '2027-01-06');
   assert.equal(vega.fecha, '2027-01-17');
   assert.equal(vega.hora, '09:00');
@@ -266,6 +269,9 @@ test('salida especial: cierre por fecha y confirmación de la directiva con avis
   assert.equal(cantidadAvisos(), antes + 2);
   assert.deepEqual(salidas.confirmarParticipantes(id, 1, '2026-12-13'), { participantes: 2, nueva: false });
   assert.equal(cantidadAvisos(), antes + 2);
+  const otro = socios.porEmail('socioc@example.com').id;
+  assert.throws(() => salidas.inscribir(id, otro, { origen: 'MANUAL', hoy: '2026-12-13' }), /plazo de inscripción está cerrado/);
+  assert.equal(salidas.plazoConsulta({ ...s, fecha: '2026-12-27' }, '2026-12-13').abierto, false);
 });
 
 test('confirmar participantes solo admite especiales con inscritos y no canceladas', () => {

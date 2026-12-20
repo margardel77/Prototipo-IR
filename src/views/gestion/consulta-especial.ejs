@@ -6,37 +6,46 @@
   </div>
   <%- include('../partials/flash') %>
   <section class="card">
-    <h2 class="card-title">Socios apuntados · <%= filas.length %></h2>
-    <p class="sub">Las nuevas inscripciones se cierran el <%= dates.corta(plazo.cierre) %>. La directiva revisa la lista y confirma los participantes.</p>
-    <% if (filas.length) { %>
-      <div class="table-wrap mt-16">
-        <table class="table">
-          <thead><tr><th>Nombre y apellidos</th><th>Fecha de inscripción</th></tr></thead>
-          <tbody>
-            <% filas.forEach((f) => { %>
-              <tr><td><%= f.nombre %> <%= f.apellidos %></td><td><%= dates.corta(f.fecha.slice(0, 10)) %></td></tr>
-            <% }) %>
-          </tbody>
-        </table>
-      </div>
-    <% } else { %>
-      <p class="empty">No hay socios apuntados a esta salida.</p>
-    <% } %>
     <% if (salida.estado === 'CANCELADA') { %>
       <p class="text-danger">La salida está cancelada.</p>
-    <% } else if (salida.consulta_confirmada_en) { %>
-      <p class="mt-16 strong">Participantes confirmados: <%= salida.participantes_confirmados %> · <%= dates.diaHora(salida.consulta_confirmada_en) %></p>
-    <% } else if (!puedeConfirmar) { %>
-      <p class="mt-16">Podrás confirmar la lista desde el <%= dates.corta(plazo.cierre) %>.</p>
-    <% } else if (filas.length) { %>
-      <form class="mt-16" method="post" action="/gestion/salidas/<%= salida.id %>/participantes">
-        <p>Al confirmar, se avisará por correo electrónico a los socios apuntados.</p>
-        <button class="btn btn-primary" type="submit">Confirmar participantes y avisar</button>
-      </form>
+    <% } else if (!puedeRevisar) { %>
+      <h2 class="card-title">Plazo de inscripción</h2>
+      <p class="sub">Podrás revisar y confirmar la lista desde el <%= dates.corta(plazo.cierre) %>, cuando finalice el plazo de inscripción.</p>
     <% } else { %>
-      <form class="mt-16" method="post" action="/gestion/salidas/<%= salida.id %>/cancelar" data-confirm="¿Cancelar esta salida especial?">
-        <button class="btn btn-secondary" type="submit">Cancelar salida</button>
-      </form>
+      <h2 class="card-title">Socios apuntados · <%= filas.length %></h2>
+      <p class="sub">El plazo de inscripción está cerrado.</p>
+      <% if (filas.length) { %>
+        <div class="table-wrap mt-16">
+          <table class="table">
+            <thead><tr><th>N.º de socio</th><th>Nombre y apellidos</th><th>Fecha de inscripción</th></tr></thead>
+            <tbody>
+              <% filas.forEach((f) => { %>
+                <tr><td><%= f.numero ?? '—' %></td><td><%= f.nombre %> <%= f.apellidos %></td><td><%= dates.corta(f.fecha.slice(0, 10)) %></td></tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } else { %>
+        <p class="empty">No hay socios apuntados a esta salida.</p>
+      <% } %>
+      <% if (!salida.consulta_confirmada_en && filas.length) { %>
+        <% const sinCorreo = filas.filter((f) => !f.tiene_email).length; %>
+        <form class="mt-16" method="post" action="/gestion/salidas/<%= salida.id %>/participantes">
+          <input type="hidden" name="participantes" value="<%= filas.length %>">
+          <% if (sinCorreo) { %><p class="muted">Sin correo en la ficha: <%= sinCorreo %> <%= sinCorreo === 1 ? 'socio' : 'socios' %>.</p><% } %>
+          <button class="btn btn-primary" type="submit">Confirmar participantes y avisar</button>
+        </form>
+      <% } else if (!salida.consulta_confirmada_en && salida.estado_efectivo === 'PUBLICADA') { %>
+        <form class="mt-16" method="post" action="/gestion/salidas/<%= salida.id %>/cancelar" data-confirm="¿Cancelar la salida «<%= salida.ruta_nombre %>» del <%= dates.corta(salida.fecha) %> a las <%= salida.hora %>?">
+          <input type="hidden" name="volver" value="participantes">
+          <button class="btn btn-secondary" type="submit">Cancelar salida</button>
+        </form>
+      <% } %>
+    <% } %>
+    <% if (salida.consulta_confirmada_en) { %>
+      <p class="mt-16 strong">Participantes confirmados: <%= salida.participantes_confirmados %></p>
+      <p>Responsable: <%= responsable.nombre %> <%= responsable.apellidos %></p>
+      <p>Fecha y hora de confirmación: <%= dates.corta(salida.consulta_confirmada_en.slice(0, 10)) %> · <%= salida.consulta_confirmada_en.slice(11) %></p>
     <% } %>
   </section>
   <p class="mt-16"><a class="link-back" href="/gestion/salidas">← Volver a salidas</a></p>

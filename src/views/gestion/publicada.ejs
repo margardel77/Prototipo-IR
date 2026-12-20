@@ -12,12 +12,21 @@
       <div><div class="field-label">Fecha de publicación</div><div class="pub-v"><%= dates.corta(salida.fecha_publicacion) %></div></div>
     </div>
     <p class="pub-nota">
-      <%= salida.tipo === 'SEMANAL' ? `La publicación respeta los ${config.antelacionSemanalDias} días de antelación para salidas semanales.` : salida.tipo === 'ESPECIAL' ? `Los socios podrán apuntarse del ${dates.corta(dates.addDays(salida.fecha, -config.consultaEspecial.apertura))} al ${dates.corta(dates.addDays(salida.fecha, -config.consultaEspecial.cierre - 1))}.` : 'Los socios ya pueden apuntarse a la prueba social.' %>
+      <% if (salida.tipo === 'ESPECIAL') { %>
+        <%= plazo.finalizado ? 'El plazo de inscripción está cerrado.' : `Los socios pueden apuntarse del ${dates.corta(plazo.apertura)} al ${dates.corta(dates.addDays(plazo.cierre, -1))}.` %>
+      <% } else { %>
+        <%= salida.tipo === 'SEMANAL' ? `La publicación respeta los ${config.antelacionSemanalDias} días de antelación para salidas semanales.` : 'Los socios ya pueden apuntarse a la prueba social.' %>
+      <% } %>
     </p>
     <div class="pub-botones">
-      <a class="btn btn-primary pub-b1" href="/salidas">Ver calendario</a>
+      <% if (salida.tipo === 'ESPECIAL') { %>
+        <a class="btn btn-primary pub-b1" href="/gestion/salidas/<%= salida.id %>/participantes">Revisar participantes</a>
+      <% } else { %>
+        <a class="btn btn-primary pub-b1" href="/salidas">Ver calendario</a>
+      <% } %>
       <a class="btn btn-secondary pub-b2" href="/gestion/salidas">Volver a preparar salida</a>
     </div>
+    <% if (salida.tipo === 'ESPECIAL') { %><p class="mt-16"><a class="link-back" href="/salidas">Ver calendario</a></p><% } %>
   </section>
 </div>
 <div class="page-bottom pub-bottom"></div>

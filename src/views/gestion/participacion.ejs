@@ -36,7 +36,7 @@
     <table>
       <thead><tr><th class="c1">Socio inscrito</th><th class="c2">Declaración / prueba</th><th class="c3">Asistencia</th><th class="c4">Puntos</th><th>Confirmación presencial</th></tr></thead>
       <tbody>
-        <% if (!filas.length) { %><tr><td colspan="5" class="muted">Nadie se ha inscrito en esta salida. Puedes añadir a los socios que hayan acudido.</td></tr><% } %>
+        <% if (!filas.length) { %><tr><td colspan="5" class="muted">Nadie se ha inscrito en esta salida.<% if (puedeAnadir) { %> Puedes añadir a los socios que hayan acudido.<% } %></td></tr><% } %>
         <% filas.forEach((f) => {
              const url = `/gestion/participacion/${salida.id}/socio/${f.socio_id}`;
              const estado = f.estado_validacion || 'PENDIENTE'; %>
@@ -67,16 +67,18 @@
         <% }) %>
       </tbody>
     </table>
-    <button class="tcard-add" type="button" data-modal-open="modal-anadir">
-      <span class="plus">+</span>
-      <span><span class="t1">Añadir socio</span><span class="t2">Para socios que no se han inscrito desde la aplicación</span></span>
-    </button>
+    <% if (puedeAnadir) { %>
+      <button class="tcard-add" type="button" data-modal-open="modal-anadir">
+        <span class="plus">+</span>
+        <span><span class="t1">Añadir socio</span><span class="t2">Para socios que no se han inscrito desde la aplicación</span></span>
+      </button>
+    <% } %>
   </div>
   <% } %>
   <div class="vp-pie">
     <a class="btn btn-white vp-pruebas" href="/gestion/pruebas">Resultados de pruebas sociales</a>
   </div>
 </div>
-<% if (salida) { %><%- include('../partials/modal-anadir', { salidaSel: salida, volverA: 'participacion' }) %><% } %>
+<% if (puedeAnadir) { %><%- include('../partials/modal-anadir', { salidaSel: salida, volverA: 'participacion' }) %><% } %>
 <div class="page-bottom vp-bottom"></div>
 <%- include('../partials/bottom', { variant: 'gestion' }) %>

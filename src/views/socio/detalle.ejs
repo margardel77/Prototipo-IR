@@ -66,7 +66,11 @@
           <span class="btn btn-secondary btn-block is-disabled det-btn1">Salida realizada</span>
         <% } else if (!plazo.abierto) { %>
           <span class="btn btn-secondary btn-block is-disabled det-btn1">Plazo cerrado</span>
-          <p class="muted small det-plazo">En las salidas especiales puedes apuntarte del <%= dates.corta(plazo.apertura) %> al <%= dates.corta(dates.addDays(plazo.cierre, -1)) %>.</p>
+          <p class="muted small det-plazo">
+            <% if (salida.consulta_confirmada_en) { %>La directiva ya ha confirmado a los participantes.<% } else { %>
+              En las salidas especiales puedes apuntarte del <%= dates.corta(plazo.apertura) %> al <%= dates.corta(dates.addDays(plazo.cierre, -1)) %>.
+            <% } %>
+          </p>
         <% } else { %>
           <form method="post" action="/salidas/<%= salida.id %>/apuntarme" class="det-btn1">
             <button class="btn btn-primary btn-block" type="submit">Apuntarme</button>
